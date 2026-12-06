@@ -24,6 +24,12 @@ restarts and are waiting for you the next time you click the icon.
 - **Current page status** — the popup shows whether the page you're on is already
   in your list. When it is, *+ Add this tab* is replaced by **Show in list**,
   which selects and scrolls to that link.
+- **Private list** — opening the popup from an incognito/private window switches
+  to a separate list, marked with a *Private* badge. The two lists never see each
+  other, and each keeps its own caret position. Both are stored in
+  `storage.local`, so the private list also survives a browser restart; it is
+  separated from the normal list, not ephemeral. Allow the extension in
+  incognito/private windows for the popup to appear there.
 - **Caret memory** — reopening the popup puts the cursor back where you left it,
   even though the popup itself is destroyed when it loses focus. It's shared
   across windows, so the last window to move the cursor wins.
@@ -94,5 +100,6 @@ it's easy to test and reason about.
 npm test
 ```
 
-Runs `urls.test.js` against Node's built-in test runner. Node is used only for
-tests; the extension itself needs no toolchain.
+Runs `urls.test.js`, `search.test.js`, and `profiles.test.js` against Node's
+built-in test runner. Node is used only for tests; the extension itself needs no
+toolchain.

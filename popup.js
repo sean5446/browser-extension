@@ -1,13 +1,13 @@
+import { detectProfile, INCOGNITO_PROFILE, profileKeys } from "./profiles.js";
 import { findTextRanges } from "./search.js";
 import { extractUrls, findUrlRanges, normalizeUrl } from "./urls.js";
 
-const NOTES_KEY = "notes";
-const CURSOR_KEY = "cursor";
 const SAVE_DEBOUNCE_MS = 300;
 const CURSOR_SAVE_DEBOUNCE_MS = 150;
 
 const notes = document.getElementById("notes");
 const linkCount = document.getElementById("linkCount");
+const profileBadge = document.getElementById("profile");
 const currentTabBadge = document.getElementById("currentTab");
 const openSelectedButton = document.getElementById("openSelected");
 const addCurrentTabButton = document.getElementById("addCurrentTab");
@@ -31,6 +31,10 @@ let opening = false;
 let currentTabUrl = null;
 let currentTabLoaded = false;
 
+let profile = detectProfile();
+let keys = profileKeys(profile);
+const defaultPlaceholder = notes.placeholder;
+
 let searchMatches = [];
 let searchIndex = -1;
 let searchActive = false;
@@ -53,6 +57,16 @@ function refreshTotalCount() {
     const allCount = getAllUrls().length;
 
     linkCount.textContent = allCount === 1 ? "1 link" : `${allCount} links`;
+}
+
+function updateProfileIndicator() {
+    const incognito = profile === INCOGNITO_PROFILE;
+
+    profileBadge.hidden = !incognito;
+    profileBadge.title = incognito ? "Private list — separate from normal windows" : "";
+    notes.placeholder = incognito
+        ? `Private list — separate from normal windows.\n\n${defaultPlaceholder}`
+        : defaultPlaceholder;
 }
 
 function refreshCurrentTab() {
@@ -99,7 +113,7 @@ function saveNow() {
     setStatus("Saving…");
 
     chrome.storage.local
-        .set({ [NOTES_KEY]: notes.value })
+        .set({ [keys.notes]: notes.value })
         .then(() => setStatus("Saved", "ok"))
         .catch((error) => setStatus(`Could not save: ${error.message}`, "error"));
 }
@@ -123,7 +137,7 @@ function saveCursorNow() {
     }
 
     lastCursor = cursor;
-    chrome.storage.local.set({ [CURSOR_KEY]: cursor }).catch(() => {});
+    chrome.storage.local.set({ [keys.cursor]: cursor }).catch(() => {});
 }
 
 function scheduleCursorSave() {
@@ -459,23 +473,69 @@ function restoreCursor(saved, length) {
     return { start, end };
 }
 
-async function restore() {
+function getInIncognitoContext() {
+    return (
+        chrome.extension?.inIncognitoContext === true ||
+        globalThis.browser?.extension?.inIncognitoContext === true
+    );
+}
+
+async function getActiveTab() {
+    try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        return tab ?? null;
+    } catch {
+        return null;
+    }
+}
+
+async function getCurrentWindow() {
+    try {
+        if (globalThis.browser?.windows?.getCurrent) {
+            return await browser.windows.getCurrent();
+        }
+        return await chrome.windows.getCurrent();
+    } catch {
+        return null;
+    }
+}
+
+async function init() {
+    const tab = await getActiveTab();
+    const needsWindowSignal = !tab || typeof tab.incognito !== "boolean";
+    const browserWindow = needsWindowSignal ? await getCurrentWindow() : null;
+
+    profile = detectProfile({
+        tab,
+        window: browserWindow,
+        inIncognitoContext: getInIncognitoContext(),
+    });
+    keys = profileKeys(profile);
+    currentTabUrl = tab?.url ? normalizeUrl(tab.url) : null;
+    currentTabLoaded = true;
+
+    updateProfileIndicator();
+
     let loaded = false;
     let savedCursor = null;
 
     try {
-        const stored = await chrome.storage.local.get([NOTES_KEY, CURSOR_KEY]);
-        const value = stored[NOTES_KEY];
+        const stored = await chrome.storage.local.get([keys.notes, keys.cursor]);
+        const value = stored[keys.notes];
         if (typeof value === "string") notes.value = value;
-        savedCursor = stored[CURSOR_KEY];
+        savedCursor = stored[keys.cursor];
         loaded = true;
     } catch (error) {
         setStatus(`Could not read your saved notes: ${error.message}`, "error");
     }
 
     const { start, end } = restoreCursor(savedCursor, notes.value.length);
+    let restored = false;
 
-    requestAnimationFrame(() => {
+    function finishRestore() {
+        if (restored) return;
+        restored = true;
+
         try {
             notes.setSelectionRange(start, end);
             lastCursor = { start, end };
@@ -485,20 +545,12 @@ async function restore() {
         } finally {
             restoring = false;
         }
-    });
-}
-
-async function loadCurrentTab() {
-    try {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        currentTabUrl = tab?.url ? normalizeUrl(tab.url) : null;
-    } catch {
-        currentTabUrl = null;
     }
 
-    currentTabLoaded = true;
-    refreshCurrentTab();
+    // Prefer to restore after the first paint, but don't depend on a frame
+    // being produced (a hidden or background popup may not get one).
+    requestAnimationFrame(finishRestore);
+    setTimeout(finishRestore, 0);
 }
 
-restore();
-loadCurrentTab();
+init();

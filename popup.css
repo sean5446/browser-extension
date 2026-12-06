@@ -92,6 +92,11 @@ body {
     color: var(--ok);
 }
 
+.badge[data-tone="private"] {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
 .actions {
     display: flex;
     flex-wrap: wrap;
