@@ -77,6 +77,21 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+.badge {
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.badge[data-tone="ok"] {
+    border-color: transparent;
+    background: var(--surface);
+    color: var(--ok);
+}
+
 .actions {
     display: flex;
     flex-wrap: wrap;
@@ -105,6 +120,7 @@ button:disabled {
 }
 
 button:focus-visible,
+input:focus-visible,
 textarea:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
@@ -114,6 +130,47 @@ button.primary {
     border-color: transparent;
     background: var(--accent);
     color: var(--accent-fg);
+}
+
+.find-button,
+.search-button {
+    flex: 0 0 auto;
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.search[hidden] {
+    display: none;
+}
+
+.search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+}
+
+.search-count {
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.search-count[data-tone="warn"] {
+    color: var(--warn);
+}
+
+.search-button {
+    padding: 5px 8px;
 }
 
 textarea {

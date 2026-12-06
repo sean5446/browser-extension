@@ -14,10 +14,16 @@ restarts and are waiting for you the next time you click the icon.
 
 - **Open selected** — highlights a range of text, opens every URL inside it. The
   button label tells you how many it found before you commit.
-- **Open all** — opens every URL in the whole notepad.
+- **Find** — `Ctrl/Cmd+F` (or the **Find** button) opens search inside the popup,
+  even though that shortcut normally triggers the browser's page search. Matches
+  are counted and scrolled into view; `Enter`/`Shift+Enter` step through them and
+  `Esc` closes the search.
 - **+ Add this tab** — appends the address of the page you're currently looking
   at, without leaving it. If your cursor is sitting inside an existing link, the
   new link is added after that line so neither link gets chopped in half.
+- **Current page status** — the popup shows whether the page you're on is already
+  in your list. When it is, *+ Add this tab* is replaced by **Show in list**,
+  which selects and scrolls to that link.
 - **Caret memory** — reopening the popup puts the cursor back where you left it,
   even though the popup itself is destroyed when it loses focus. It's shared
   across windows, so the last window to move the cursor wins.

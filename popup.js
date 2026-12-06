@@ -1,3 +1,4 @@
+import { findTextRanges } from "./search.js";
 import { extractUrls, findUrlRanges, normalizeUrl } from "./urls.js";
 
 const NOTES_KEY = "notes";
@@ -7,9 +8,17 @@ const CURSOR_SAVE_DEBOUNCE_MS = 150;
 
 const notes = document.getElementById("notes");
 const linkCount = document.getElementById("linkCount");
+const currentTabBadge = document.getElementById("currentTab");
 const openSelectedButton = document.getElementById("openSelected");
-const openAllButton = document.getElementById("openAll");
 const addCurrentTabButton = document.getElementById("addCurrentTab");
+const locateCurrentTabButton = document.getElementById("locateCurrentTab");
+const findButton = document.getElementById("findLinks");
+const searchBar = document.getElementById("searchBar");
+const searchInput = document.getElementById("searchInput");
+const searchCount = document.getElementById("searchCount");
+const searchPrevButton = document.getElementById("searchPrev");
+const searchNextButton = document.getElementById("searchNext");
+const searchCloseButton = document.getElementById("searchClose");
 const statusBar = document.getElementById("status");
 
 let saveTimer = null;
@@ -18,6 +27,14 @@ let cursorDirty = false;
 let lastCursor = null;
 let restoring = true;
 let opening = false;
+
+let currentTabUrl = null;
+let currentTabLoaded = false;
+
+let searchMatches = [];
+let searchIndex = -1;
+let searchActive = false;
+let selectionBeforeSearch = null;
 
 function setStatus(message, tone = "muted") {
     statusBar.textContent = message;
@@ -36,8 +53,26 @@ function refreshTotalCount() {
     const allCount = getAllUrls().length;
 
     linkCount.textContent = allCount === 1 ? "1 link" : `${allCount} links`;
-    openAllButton.textContent = allCount > 0 ? `Open all ${allCount}` : "Open all";
-    openAllButton.disabled = allCount === 0;
+}
+
+function refreshCurrentTab() {
+    if (!currentTabLoaded) return;
+
+    if (!currentTabUrl) {
+        currentTabBadge.hidden = true;
+        addCurrentTabButton.hidden = false;
+        locateCurrentTabButton.hidden = true;
+        return;
+    }
+
+    const inList = getAllUrls().includes(currentTabUrl);
+
+    currentTabBadge.hidden = false;
+    currentTabBadge.textContent = inList ? "✓ In your list" : "Not in your list";
+    currentTabBadge.dataset.tone = inList ? "ok" : "muted";
+
+    addCurrentTabButton.hidden = inList;
+    locateCurrentTabButton.hidden = !inList;
 }
 
 function refreshSelectedCount() {
@@ -51,6 +86,11 @@ function refreshSelectedCount() {
 function refreshCounts() {
     refreshTotalCount();
     refreshSelectedCount();
+}
+
+function refreshAll() {
+    refreshCounts();
+    refreshCurrentTab();
 }
 
 function saveNow() {
@@ -87,7 +127,7 @@ function saveCursorNow() {
 }
 
 function scheduleCursorSave() {
-    if (restoring) return;
+    if (restoring || searchActive) return;
     cursorDirty = true;
     clearTimeout(cursorSaveTimer);
     cursorSaveTimer = setTimeout(saveCursorNow, CURSOR_SAVE_DEBOUNCE_MS);
@@ -122,8 +162,145 @@ function insertAtCursor(text) {
     const caret = start + insertion.length;
     notes.setSelectionRange(caret, caret);
     notes.focus();
-    refreshCounts();
+    refreshAll();
+    if (searchActive) refreshSearchMatches();
     saveNow();
+    saveCursorNow();
+}
+
+function revealOffset(start) {
+    const lineHeight = parseFloat(getComputedStyle(notes).lineHeight) || 18;
+    const line = notes.value.slice(0, start).split("\n").length - 1;
+    const target = line * lineHeight - (notes.clientHeight - lineHeight) / 2;
+    const max = Math.max(0, notes.scrollHeight - notes.clientHeight);
+
+    notes.scrollTop = Math.min(Math.max(target, 0), max);
+}
+
+function revealCurrentTabInList() {
+    if (!currentTabUrl) return;
+
+    const range = findUrlRanges(notes.value).find(
+        ({ start, end }) => normalizeUrl(notes.value.slice(start, end)) === currentTabUrl,
+    );
+
+    if (!range) {
+        setStatus("Couldn't find this page in your list", "warn");
+        refreshCurrentTab();
+        return;
+    }
+
+    if (searchActive) closeSearch();
+
+    notes.focus();
+    notes.setSelectionRange(range.start, range.end);
+    revealOffset(range.start);
+    refreshSelectedCount();
+    saveCursorNow();
+}
+
+function updateSearchCounter() {
+    if (!searchInput.value) {
+        searchCount.textContent = "";
+        searchCount.dataset.tone = "";
+        return;
+    }
+
+    if (searchMatches.length === 0) {
+        searchCount.textContent = "No matches";
+        searchCount.dataset.tone = "warn";
+        return;
+    }
+
+    searchCount.textContent = `${searchIndex + 1} of ${searchMatches.length}`;
+    searchCount.dataset.tone = "";
+}
+
+function showSearchMatch(index) {
+    const match = searchMatches[index];
+    if (!match) return;
+
+    searchIndex = index;
+    notes.setSelectionRange(match.start, match.end);
+    revealOffset(match.start);
+    updateSearchCounter();
+}
+
+function runSearch(reset) {
+    searchMatches = findTextRanges(notes.value, searchInput.value);
+
+    if (searchMatches.length === 0) {
+        searchIndex = -1;
+        updateSearchCounter();
+        return;
+    }
+
+    if (reset || searchIndex < 0 || searchIndex >= searchMatches.length) {
+        searchIndex = 0;
+    }
+
+    showSearchMatch(searchIndex);
+}
+
+function refreshSearchMatches() {
+    if (!searchActive) return;
+
+    searchMatches = findTextRanges(notes.value, searchInput.value);
+
+    if (searchMatches.length === 0) {
+        searchIndex = -1;
+    } else if (searchIndex < 0 || searchIndex >= searchMatches.length) {
+        searchIndex = 0;
+    }
+
+    updateSearchCounter();
+}
+
+function stepSearch(delta) {
+    if (searchMatches.length === 0) return;
+
+    const next = (searchIndex + delta + searchMatches.length) % searchMatches.length;
+    showSearchMatch(next);
+}
+
+function openSearch() {
+    if (!searchActive) {
+        selectionBeforeSearch = {
+            start: notes.selectionStart,
+            end: notes.selectionEnd,
+        };
+        searchActive = true;
+        clearTimeout(cursorSaveTimer);
+        cursorSaveTimer = null;
+        cursorDirty = false;
+    }
+
+    searchBar.hidden = false;
+    searchInput.focus();
+    searchInput.select();
+    runSearch(true);
+}
+
+function closeSearch() {
+    if (!searchActive) return;
+
+    searchBar.hidden = true;
+    searchActive = false;
+
+    const match = searchMatches[searchIndex];
+    const target = match ?? selectionBeforeSearch;
+    selectionBeforeSearch = null;
+
+    if (target) {
+        const max = notes.value.length;
+        const start = Math.min(Math.max(target.start, 0), max);
+        const end = Math.min(Math.max(target.end, start), max);
+
+        notes.setSelectionRange(start, end);
+    }
+
+    notes.focus();
+    refreshSelectedCount();
     saveCursorNow();
 }
 
@@ -160,9 +337,7 @@ openSelectedButton.addEventListener("click", () => {
     openUrls(extractUrls(getSelectedText()));
 });
 
-openAllButton.addEventListener("click", () => {
-    openUrls(getAllUrls());
-});
+locateCurrentTabButton.addEventListener("click", revealCurrentTabInList);
 
 addCurrentTabButton.addEventListener("click", async () => {
     const warnNoAccess = "Can't read this tab's URL — paste it instead";
@@ -190,7 +365,8 @@ addCurrentTabButton.addEventListener("click", async () => {
 });
 
 notes.addEventListener("input", () => {
-    refreshCounts();
+    refreshAll();
+    refreshSearchMatches();
     scheduleSave();
 });
 
@@ -212,6 +388,58 @@ notes.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
         openUrls(extractUrls(getSelectedText()));
+    }
+});
+
+findButton.addEventListener("click", openSearch);
+
+searchInput.addEventListener("input", () => runSearch(true));
+
+searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        stepSearch(event.shiftKey ? -1 : 1);
+    } else if (event.key === "Escape") {
+        event.preventDefault();
+        closeSearch();
+    }
+});
+
+searchPrevButton.addEventListener("click", () => {
+    stepSearch(-1);
+    searchInput.focus();
+});
+
+searchNextButton.addEventListener("click", () => {
+    stepSearch(1);
+    searchInput.focus();
+});
+
+searchCloseButton.addEventListener("click", closeSearch);
+
+document.addEventListener("keydown", (event) => {
+    const modifier = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+
+    if (modifier && key === "f") {
+        event.preventDefault();
+        openSearch();
+        return;
+    }
+
+    if (key === "f3") {
+        event.preventDefault();
+        if (searchActive) {
+            stepSearch(event.shiftKey ? -1 : 1);
+        } else {
+            openSearch();
+        }
+        return;
+    }
+
+    if (key === "escape" && searchActive) {
+        event.preventDefault();
+        closeSearch();
     }
 });
 
@@ -251,7 +479,7 @@ async function restore() {
         try {
             notes.setSelectionRange(start, end);
             lastCursor = { start, end };
-            refreshCounts();
+            refreshAll();
             notes.focus();
             if (loaded) setStatus("Saved");
         } finally {
@@ -260,4 +488,17 @@ async function restore() {
     });
 }
 
+async function loadCurrentTab() {
+    try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        currentTabUrl = tab?.url ? normalizeUrl(tab.url) : null;
+    } catch {
+        currentTabUrl = null;
+    }
+
+    currentTabLoaded = true;
+    refreshCurrentTab();
+}
+
 restore();
+loadCurrentTab();
