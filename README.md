@@ -16,7 +16,11 @@ restarts and are waiting for you the next time you click the icon.
   button label tells you how many it found before you commit.
 - **Open all** — opens every URL in the whole notepad.
 - **+ Add this tab** — appends the address of the page you're currently looking
-  at, without leaving it.
+  at, without leaving it. If your cursor is sitting inside an existing link, the
+  new link is added after that line so neither link gets chopped in half.
+- **Caret memory** — reopening the popup puts the cursor back where you left it,
+  even though the popup itself is destroyed when it loses focus. It's shared
+  across windows, so the last window to move the cursor wins.
 - **Ctrl/Cmd+Enter** — same as *Open selected*.
 - **Autosave** — writes ~300ms after you stop typing, and flushes immediately if
   you close the popup mid-keystroke.

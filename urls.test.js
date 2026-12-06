@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { extractUrls, normalizeUrl } from "./urls.js";
+import { extractUrls, findUrlRanges, normalizeUrl } from "./urls.js";
 
 test("extracts a bare url", () => {
   assert.deepEqual(extractUrls("https://example.com"), ["https://example.com/"]);
@@ -98,4 +98,23 @@ test("normalizeUrl refuses non-web schemes", () => {
 test("normalizeUrl accepts web schemes", () => {
   assert.equal(normalizeUrl("http://example.com"), "http://example.com/");
   assert.equal(normalizeUrl("https://example.com"), "https://example.com/");
+});
+
+test("findUrlRanges locates each usable url in the text", () => {
+  assert.deepEqual(findUrlRanges("see https://a.com and www.b.com later"), [
+    { start: 4, end: 17 },
+    { start: 22, end: 31 },
+  ]);
+});
+
+test("findUrlRanges excludes punctuation that is not part of the url", () => {
+  const text = "(see https://example.com/x).";
+  const ranges = findUrlRanges(text);
+
+  assert.deepEqual(ranges, [{ start: 5, end: 26 }]);
+  assert.equal(text.slice(ranges[0].start, ranges[0].end), "https://example.com/x");
+});
+
+test("findUrlRanges returns nothing when there are no usable urls", () => {
+  assert.deepEqual(findUrlRanges("just some notes about links"), []);
 });

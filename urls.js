@@ -26,9 +26,13 @@ function stripUnbalancedBrackets(url) {
     return result;
 }
 
+function trimUrl(raw) {
+    const trimmed = raw.trim().replace(TRAILING_PUNCTUATION, "");
+    return stripUnbalancedBrackets(trimmed);
+}
+
 export function normalizeUrl(raw) {
-    let candidate = raw.trim().replace(TRAILING_PUNCTUATION, "");
-    candidate = stripUnbalancedBrackets(candidate);
+    let candidate = trimUrl(raw);
 
     if (BARE_HOST_PREFIX.test(candidate)) candidate = `https://${candidate}`;
 
@@ -39,6 +43,19 @@ export function normalizeUrl(raw) {
     } catch {
         return null;
     }
+}
+
+export function findUrlRanges(text) {
+    const ranges = [];
+
+    for (const match of text.matchAll(URL_PATTERN)) {
+        if (!normalizeUrl(match[0])) continue;
+
+        const trimmed = trimUrl(match[0]);
+        ranges.push({ start: match.index, end: match.index + trimmed.length });
+    }
+
+    return ranges;
 }
 
 export function extractUrls(text) {
