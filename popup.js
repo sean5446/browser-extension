@@ -1,4 +1,4 @@
-import { extractUrls } from "./urls.js";
+import { extractUrls, normalizeUrl } from "./urls.js";
 
 const NOTES_KEY = "notes";
 const SAVE_DEBOUNCE_MS = 300;
@@ -124,7 +124,16 @@ addCurrentTabButton.addEventListener("click", async () => {
             setStatus(warnNoAccess, "warn");
             return;
         }
-        insertAtCursor(tab.url);
+        const url = normalizeUrl(tab.url);
+        if (!url) {
+            setStatus(warnNoAccess, "warn");
+            return;
+        }
+        if (getAllUrls().includes(url)) {
+            setStatus("This link is already in your notes", "error");
+            return;
+        }
+        insertAtCursor(url);
         setStatus("Added this tab", "ok");
     } catch {
         setStatus(warnNoAccess, "warn");
