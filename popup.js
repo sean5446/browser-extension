@@ -4,6 +4,7 @@ import { extractUrls, findUrlRanges, normalizeUrl } from "./urls.js";
 
 const SAVE_DEBOUNCE_MS = 300;
 const CURSOR_SAVE_DEBOUNCE_MS = 150;
+const SCROLL_SAVE_DEBOUNCE_MS = 150;
 
 const notes = document.getElementById("notes");
 const linkCount = document.getElementById("linkCount");
@@ -25,6 +26,9 @@ let saveTimer = null;
 let cursorSaveTimer = null;
 let cursorDirty = false;
 let lastCursor = null;
+let scrollSaveTimer = null;
+let scrollDirty = false;
+let lastScroll = null;
 let restoring = true;
 let opening = false;
 
@@ -145,6 +149,33 @@ function scheduleCursorSave() {
     cursorDirty = true;
     clearTimeout(cursorSaveTimer);
     cursorSaveTimer = setTimeout(saveCursorNow, CURSOR_SAVE_DEBOUNCE_MS);
+}
+
+function saveScrollNow() {
+    clearTimeout(scrollSaveTimer);
+    scrollSaveTimer = null;
+    if (restoring) return;
+
+    const scroll = { top: notes.scrollTop, left: notes.scrollLeft };
+    scrollDirty = false;
+
+    if (
+        lastScroll &&
+        lastScroll.top === scroll.top &&
+        lastScroll.left === scroll.left
+    ) {
+        return;
+    }
+
+    lastScroll = scroll;
+    chrome.storage.local.set({ [keys.scroll]: scroll }).catch(() => {});
+}
+
+function scheduleScrollSave() {
+    if (restoring) return;
+    scrollDirty = true;
+    clearTimeout(scrollSaveTimer);
+    scrollSaveTimer = setTimeout(saveScrollNow, SCROLL_SAVE_DEBOUNCE_MS);
 }
 
 function insertAtCursor(text) {
@@ -393,9 +424,11 @@ for (const event of ["select", "click", "keyup", "mouseup", "focus", "input"]) {
 }
 
 document.addEventListener("selectionchange", scheduleCursorSave);
+notes.addEventListener("scroll", scheduleScrollSave, { passive: true });
 
 window.addEventListener("blur", () => {
     if (cursorDirty) saveCursorNow();
+    if (scrollDirty) saveScrollNow();
 });
 
 notes.addEventListener("keydown", (event) => {
@@ -460,6 +493,7 @@ document.addEventListener("keydown", (event) => {
 window.addEventListener("pagehide", () => {
     if (saveTimer) saveNow();
     if (cursorDirty) saveCursorNow();
+    if (scrollDirty) saveScrollNow();
 });
 
 function restoreCursor(saved, length) {
@@ -471,6 +505,20 @@ function restoreCursor(saved, length) {
     const end = Math.min(Math.max(Math.trunc(saved.end), start), length);
 
     return { start, end };
+}
+
+function restoreScroll(saved) {
+    if (!saved || !Number.isFinite(saved.top) || !Number.isFinite(saved.left)) {
+        return null;
+    }
+
+    const maxTop = Math.max(0, notes.scrollHeight - notes.clientHeight);
+    const maxLeft = Math.max(0, notes.scrollWidth - notes.clientWidth);
+
+    return {
+        top: Math.min(Math.max(Math.trunc(saved.top), 0), maxTop),
+        left: Math.min(Math.max(Math.trunc(saved.left), 0), maxLeft),
+    };
 }
 
 function getInIncognitoContext() {
@@ -518,19 +566,34 @@ async function init() {
 
     let loaded = false;
     let savedCursor = null;
+    let savedScroll = null;
 
     try {
-        const stored = await chrome.storage.local.get([keys.notes, keys.cursor]);
+        const stored = await chrome.storage.local.get([
+            keys.notes,
+            keys.cursor,
+            keys.scroll,
+        ]);
         const value = stored[keys.notes];
         if (typeof value === "string") notes.value = value;
         savedCursor = stored[keys.cursor];
+        savedScroll = stored[keys.scroll];
         loaded = true;
     } catch (error) {
         setStatus(`Could not read your saved notes: ${error.message}`, "error");
     }
 
     const { start, end } = restoreCursor(savedCursor, notes.value.length);
+    const scrollTarget = restoreScroll(savedScroll);
     let restored = false;
+
+    function applyScroll() {
+        if (!scrollTarget) return;
+
+        notes.scrollTop = scrollTarget.top;
+        notes.scrollLeft = scrollTarget.left;
+        lastScroll = { top: notes.scrollTop, left: notes.scrollLeft };
+    }
 
     function finishRestore() {
         if (restored) return;
@@ -541,10 +604,16 @@ async function init() {
             lastCursor = { start, end };
             refreshAll();
             notes.focus();
+            applyScroll();
             if (loaded) setStatus("Saved");
         } finally {
             restoring = false;
         }
+
+        // Focusing a textarea scrolls its caret into view, and in some browsers
+        // that can happen after the first restore. Put the viewport back once
+        // the frame has settled.
+        requestAnimationFrame(applyScroll);
     }
 
     // Prefer to restore after the first paint, but don't depend on a frame

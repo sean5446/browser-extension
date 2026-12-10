@@ -28,12 +28,17 @@ test("defaults to the normal profile", () => {
 });
 
 test("keeps the existing storage keys for the normal profile", () => {
-  assert.deepEqual(profileKeys(NORMAL_PROFILE), { notes: "notes", cursor: "cursor" });
+  assert.deepEqual(profileKeys(NORMAL_PROFILE), {
+    notes: "notes",
+    cursor: "cursor",
+    scroll: "scroll",
+  });
 });
 
 test("uses separate storage keys for the incognito profile", () => {
   assert.deepEqual(profileKeys(INCOGNITO_PROFILE), {
     notes: "notes:incognito",
     cursor: "cursor:incognito",
+    scroll: "scroll:incognito",
   });
 });

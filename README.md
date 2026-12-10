@@ -30,9 +30,10 @@ restarts and are waiting for you the next time you click the icon.
   `storage.local`, so the private list also survives a browser restart; it is
   separated from the normal list, not ephemeral. Allow the extension in
   incognito/private windows for the popup to appear there.
-- **Caret memory** — reopening the popup puts the cursor back where you left it,
-  even though the popup itself is destroyed when it loses focus. It's shared
-  across windows, so the last window to move the cursor wins.
+- **Caret and scroll memory** — reopening the popup puts the cursor back where
+  you left it and restores how far down the list you had scrolled, even though
+  the popup itself is destroyed when it loses focus. Both are shared across
+  windows, so the last window to move the cursor or scroll wins.
 - **Ctrl/Cmd+Enter** — same as *Open selected*.
 - **Autosave** — writes ~300ms after you stop typing, and flushes immediately if
   you close the popup mid-keystroke.

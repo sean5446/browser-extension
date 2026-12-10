@@ -1,10 +1,15 @@
 export const NORMAL_PROFILE = "normal";
 export const INCOGNITO_PROFILE = "incognito";
 
-const NORMAL_KEYS = Object.freeze({ notes: "notes", cursor: "cursor" });
+const NORMAL_KEYS = Object.freeze({
+    notes: "notes",
+    cursor: "cursor",
+    scroll: "scroll",
+});
 const INCOGNITO_KEYS = Object.freeze({
     notes: "notes:incognito",
     cursor: "cursor:incognito",
+    scroll: "scroll:incognito",
 });
 
 export function detectProfile({ tab, window: browserWindow, inIncognitoContext } = {}) {
